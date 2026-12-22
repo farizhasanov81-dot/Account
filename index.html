@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mühasibat dəftəri</title>
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#14302b;--line:#c5d5d0;--accent:#0f6b5c;--in:#17703f;--out:#b02a37;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1d1a;--card:#172925;--ink:#e3efeb;--line:#304a44;--accent:#2f9c87;--in:#62c98c;--out:#f08a92;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:880px;padding:20px;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+h1{font:600 2rem Georgia,serif;border-bottom:4px double var(--accent)}
+.sum{display:flex;flex-wrap:wrap;gap:24px;margin-bottom:20px}
+.sum b{display:block;font-size:1.5rem}
+form,.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+input,select,button{font:inherit;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink)}
+button{cursor:pointer}
+.main{background:var(--accent);color:#fff}
+.wrap{overflow-x:auto;background:var(--card)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.in{color:var(--in)}.out{color:var(--out)}
+</style>
+</head>
+<body>
+<h1>Mühasibat dəftəri</h1>
+<div class="sum">
+  <div>Gəlir<b class="in" id="sIn"></b></div>
+  <div>Xərc<b class="out" id="sOut"></b></div>
+  <div>Qalıq<b id="sBal"></b></div>
+</div>
+<form id="f">
+  <input type="date" id="date" required aria-label="Tarix">
+  <select id="type" aria-label="Növ"><option value="in">Gəlir</option><option value="out">Xərc</option></select>
+  <input id="cat" placeholder="Kateqoriya" required>
+  <input id="note" placeholder="Qeyd">
+  <input type="number" id="amount" placeholder="Məbləğ (AZN)" min="0.01" step="0.01" required>
+  <button class="main">Əlavə et</button>
+</form>
+<div class="tools">
+  <input type="month" id="month" aria-label="Ay üzrə filtr">
+  <button id="all">Bütün aylar</button>
+  <button id="csv">CSV yüklə</button>
+</div>
+<div class="wrap"><table>
+  <thead><tr><th>Tarix</th><th>Kateqoriya</th><th>Qeyd</th><th class="num">Məbləğ</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table></div>
+<script>
+const KEY='muhasibat';
+const $=id=>document.getElementById(id);
+let data=[];
+try{data=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}};
+const money=q=>(q/100).toFixed(2)+' ₼';
+const visible=()=>data.filter(x=>x.date.startsWith($('month').value)).sort((a,b)=>b.date.localeCompare(a.date));
+function cell(tr,text,cls=''){const td=tr.insertCell();td.textContent=text;td.className=cls;return td}
+function render(){
+  const list=visible();let inc=0,exp=0;
+  $('rows').replaceChildren();
+  for(const x of list){
+    x.type==='in'?inc+=x.q:exp+=x.q;
+    const tr=$('rows').insertRow();
+    cell(tr,x.date);cell(tr,x.cat);cell(tr,x.note);
+    cell(tr,(x.type==='in'?'+':'−')+money(x.q),'num '+x.type);
+    const b=document.createElement('button');b.textContent='Sil';
+    b.onclick=()=>{
+      if(b.textContent==='Sil'){b.textContent='Təsdiq et';return}
+      data=data.filter(y=>y!==x);save();render();
+    };
+    cell(tr,'').append(b);
+  }
+  if(!list.length){const td=$('rows').insertRow().insertCell();td.colSpan=5;td.textContent='Hələ əməliyyat yoxdur. Yuxarıdakı formadan əlavə edin.'}
+  $('sIn').textContent=money(inc);$('sOut').textContent=money(exp);$('sBal').textContent=money(inc-exp);
+}
+$('f').onsubmit=e=>{
+  e.preventDefault();
+  data.push({date:$('date').value,type:$('type').value,cat:$('cat').value.trim(),note:$('note').value.trim(),q:Math.round($('amount').value*100)});
+  save();$('cat').value=$('note').value=$('amount').value='';
+  $('month').value='';render();
+};
+$('month').onchange=render;
+$('all').onclick=()=>{$('month').value='';render()};
+$('csv').onclick=()=>{
+  const esc=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  const rows=[['Tarix','Növ','Kateqoriya','Qeyd','Məbləğ'],...visible().map(x=>[x.date,x.type==='in'?'Gəlir':'Xərc',x.cat,x.note,(x.q/100).toFixed(2)])];
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(esc).join(',')).join('\n')],{type:'text/csv'}));
+  a.download='muhasibat.csv';a.click();
+};
+$('date').valueAsDate=new Date();
+render();
+</script>
+</body>
+</html>
